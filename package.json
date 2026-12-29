@@ -1,0 +1,13 @@
+{
+  "name": "timerboard-net-fozziesov",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Filterable live view of EVE Online sovereignty timers",
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

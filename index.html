@@ -17,8 +17,6 @@
     <script src="./js/moment.min.js"></script>
     <script src="./js/system2region.json.js"></script>
     <script src='./js/nprogress.js'></script>
-    <script src='./js/jsonpatch.min.js'></script>
-    <script src='./js/reconnecting-websocket.min.js'></script>
     <script src='./js/jquery-ui.min.js'></script>
     <link rel="stylesheet" type="text/css" href="./css/jquery-ui.css">
     <script src="./js/tag-it.min.js" type="text/javascript" charset="utf-8"></script>
@@ -283,40 +281,63 @@
 
         NProgress.start(); //start the loading bar on first use
 
-        var timerBuffer = [];
+        // ESI allows cross-origin requests, so the browser talks to it directly
+        var ESI_URL = "https://esi.evetech.net";
+        var ESI_COMPATIBILITY_DATE = "2026-11-19";
+        var POLL_INTERVAL = 15000;
+        var NAMES_PER_REQUEST = 1000; // limit set by ESI
 
-	function createWebSocket(path) {
-		var protocolPrefix = (window.location.protocol === 'https:') ? 'wss:' : 'ws:';
-		return protocolPrefix + '//' + location.host + path;
-	}
+        var names = {}; // id -> name, for solar systems and alliances
 
-        // new stuff
-        websocket = new ReconnectingWebSocket(createWebSocket("/stream"));
-        websocket.onopen = function(evt) {  };
-        websocket.onclose = function(evt) {  };
-        websocket.onmessage = function(evt) {
-            var active = 0;
+        async function esi(path, options) {
+            var response = await fetch(ESI_URL + path, Object.assign({
+                signal: AbortSignal.timeout(10000)
+            }, options, {
+                headers: Object.assign({"X-Compatibility-Date": ESI_COMPATIBILITY_DATE}, options && options.headers)
+            }));
+            if (!response.ok) {
+                var error = new Error("ESI returned " + response.status + " for " + path);
+                error.retryAfter = Number(response.headers.get("Retry-After")) || 0;
+                throw error;
+            }
+            return response.json();
+        }
+
+        async function loadNames(ids) {
+            var missing = Array.from(new Set(ids)).filter(function(id) {return id && !(id in names)});
+            for (var i = 0; i < missing.length; i += NAMES_PER_REQUEST) {
+                var resolved = await esi("/universe/names", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify(missing.slice(i, i + NAMES_PER_REQUEST))
+                });
+                resolved.forEach(function(entry) {names[entry.id] = entry.name});
+            }
+        }
+
+        async function poll() {
+            var delay = POLL_INTERVAL;
             NProgress.start();
-            var event = JSON.parse(evt["data"]);
-            if (event.hasOwnProperty('status')) {
-                if ($("#alerts").is(":empty")) {
-                    $("#alerts").append(Mustache.to_html($("#error_template").html(), {"message": "Unable to pull new data from CREST, displaying cached data. This message will disappear if CREST becomes available again."}))
-                }
-            } else {
+            try {
+                var campaigns = await esi("/sovereignty/campaigns");
+                await loadNames(campaigns.flatMap(function(c) {return [c.solar_system_id, c.defender_id]}));
+                render(campaigns);
                 $("#alerts").empty();
+            } catch (err) {
+                console.error(err);
+                delay = Math.max(delay, (err.retryAfter || 0) * 1000);
+                $("#alerts").html(Mustache.to_html($("#error_template").html(), {"message": "Unable to pull new data from ESI, any timers shown may be out of date. This message will disappear when ESI becomes available again."}));
             }
-            // load our data
-            if ("initial" in event) {
-                timerBuffer = event["initial"];
-            }
-            if ("diff" in event) {
-                timerBuffer = jsonpatch.apply_patch(timerBuffer, event["diff"])
-            }
+            NProgress.done();
+            window.setTimeout(poll, delay);
+        }
+
+        function render(campaigns) {
+            var active = 0;
             var idsrecvd = [];
             // add and update entries
-            $.each(timerBuffer, function(i, packet) {
-                var e = packet["event"]
-		var system = packet["solar_system_name"]
+            $.each(campaigns, function(i, e) {
+                var system = names[e["solar_system_id"]];
                 var timer = {
                     type: e["event_type"].replace("_", " ").replace(" defense", ""),
                     system: system,
@@ -329,12 +350,9 @@
                     tags: []
                 };
                 idsrecvd.push(timer["id"]);
-                try {
-                    timer["owner"] = packet["alliance"]["name"];
+                if (e["defender_id"]) { // only present in defense events
+                    timer["owner"] = names[e["defender_id"]];
                     timer["defended"] = pad(Math.round(e["defender_score"] * 100), 2) + "%";
-                }
-                catch (err) {
-
                 }
                 if (timer["realtime"] < new Date()) {
                     active = active + 1;
@@ -378,9 +396,7 @@
             NProgress.inc();
             doFilter();
             document.getElementById("counter").innerHTML = Object.keys(timers).length +" timers currently running."
-            NProgress.done();
-        };
-        websocket.onerror = function(evt) {  };
+        }
 
 
         function doFilter() {
@@ -507,6 +523,7 @@
         }, 10000);
 	$(".tagit input").focus();
         sort("time");
+        poll();
     </script>
 
         </div>
@@ -514,7 +531,7 @@
         <footer>
             <div class="container">
         <p class=".small text-center text-muted" id="counter">0 timers currently running.</p>
-                <p class=".small text-center text-muted">This site is a deployment of <a href="https://github.com/xxpizzaxx/timerboard-net-fozziesov">timerboard-net-fozziesov</a>, fed by data from <a href="https://github.com/xxpizzaxx/pizza-sov-relay">pizza-sov-relay</a> which are both available under the <a href="http://opensource.org/licenses/MIT">MIT License</a>.</p>
+                <p class=".small text-center text-muted">This site is a deployment of <a href="https://github.com/xxpizzaxx/timerboard-net-fozziesov">timerboard-net-fozziesov</a>, fed by data from <a href="https://developers.eveonline.com/">EVE Online's ESI API</a>. It is available under the <a href="http://opensource.org/licenses/MIT">MIT License</a>.</p>
             </div>
         </footer>
     <script>
