@@ -1,6 +1,6 @@
 // Minimal static file server. No dependencies: run with `node server.js`.
-// Anything that isn't a site asset gets index.html, so that filter links
-// such as /WorldWarBeeII or /Delve,active work.
+// Like GitHub Pages, unknown paths get 404.html, which redirects old filter
+// links such as /Delve,active to /?filter=Delve,active.
 const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -23,7 +23,7 @@ const TYPES = {
 };
 
 // Only these are served from disk, so .git and the like are never exposed.
-const ASSET = /^\/(favicon\.png|stream\.html|(css|js|fonts)\/[\w.-]+)$/;
+const ASSET = /^\/(favicon\.png|index\.html|stream\.html|(css|js|fonts)\/[\w.-]+)$/;
 
 const server = http.createServer(async (req, res) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -31,10 +31,10 @@ const server = http.createServer(async (req, res) => {
         return;
     }
     const urlPath = req.url.split("?")[0];
-    const file = ASSET.test(urlPath) ? urlPath.slice(1) : "index.html";
+    const file = urlPath === "/" ? "index.html" : ASSET.test(urlPath) ? urlPath.slice(1) : "404.html";
     try {
         const body = await fs.readFile(path.join(__dirname, file));
-        res.writeHead(200, {
+        res.writeHead(file === "404.html" ? 404 : 200, {
             "Content-Type": TYPES[path.extname(file)] || "application/octet-stream",
             "Content-Length": body.length,
             "Cache-Control": "no-cache"

@@ -11,6 +11,18 @@ Requires [Node.js](https://nodejs.org) 18 or newer. There is nothing to install 
 Then open http://localhost:8080. Set `PORT` to change the port, or `HOST=0.0.0.0` to accept
 connections from other machines.
 
+## Hosting
+
+GitHub Pages serves the `master` branch as is, so pushing to it updates the site:
+
+- Main page: https://unkwntech.github.io/timerboard-net-fozziesov/
+- Stream overlay: https://unkwntech.github.io/timerboard-net-fozziesov/stream.html
+
+## Filter links
+
+`/?filter=Delve,active` opens the main page with those filters set. Older links that have the
+filter in the path, such as `/Delve,active`, are redirected by `404.html`.
+
 ## Stream overlay
 
 `/stream.html` shows up to 8 systems in a row, each with a ring that closes as the defender score
@@ -33,5 +45,5 @@ so there is no backend and no API key:
 
 `ESI_COMPATIBILITY_DATE` in `js/esi.js` pins the ESI version the pages were written against.
 
-`server.js` only serves static files. Any other web server works too, provided it returns
-`index.html` for unknown paths, which filter links such as `/WorldWarBeeII` rely on.
+`server.js` only serves static files. Any other web server works too. Have it return
+`404.html` for unknown paths if you want older filter links to keep working.

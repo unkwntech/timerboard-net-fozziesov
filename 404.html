@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Eve Timerboard</title>
+    <script>
+        // Filters used to be paths, such as /Delve,active. Send those links to /?filter=Delve,active
+        // On *.github.io the site lives in a folder named after the repo, elsewhere it is at the root.
+        var base = /\.github\.io$/.test(location.hostname) ? "/" + location.pathname.split("/")[1] + "/" : "/";
+        var filter = location.pathname.slice(base.length).replace(/&/g, "%26").replace(/\+/g, "%2B");
+        location.replace(base + (filter ? "?filter=" + filter : ""));
+    </script>
+</head>
+<body>Page not found.</body>
+</html>

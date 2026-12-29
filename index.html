@@ -37,11 +37,11 @@
                 <span class="icon-bar"></span>
                 <span class="icon-bar"></span>
             </button>
-            <a class="navbar-brand" href="/"><i class="fa fa-calendar"></i> Eve Timerboard
+            <a class="navbar-brand" href="./"><i class="fa fa-calendar"></i> Eve Timerboard
             </a></div>
         <nav class="collapse navbar-collapse navbar-ex1-collapse" role="navigtion">
             <ul class="nav navbar-nav">
-		    <li><a id="streamlink" href="/stream.html" title="Transparent stream overlay for the current filter">Stream overlay</a></li>
+		    <li><a id="streamlink" href="stream.html" title="Transparent stream overlay for the current filter">Stream overlay</a></li>
             </ul>
         </nav>
     </div>
@@ -369,8 +369,9 @@
         function doFilter() {
             var warmode = false;
             // update link
-            $("#externallink a").attr("href", window.location.origin+"/"+encodeURI(storedFilter.join(",")));
-            $("#streamlink").attr("href", "/stream.html" + (storedFilter.length ? "?filter=" + encodeURIComponent(storedFilter.join(",")) : ""));
+            var query = storedFilter.length ? "?filter=" + encodeURIComponent(storedFilter.join(",")) : "";
+            $("#externallink a").attr("href", "./" + query);
+            $("#streamlink").attr("href", "stream.html" + query);
             if (storedFilter.length == 0) {
                 $("#externallink a").hide()
                 $("ul.tagit").css("width", "100%")
@@ -480,8 +481,9 @@
             }
         }
 
-        if (window.location.pathname.length>1) {
-                storedFilter = decodeURI(window.location.pathname.slice(1)).split(",");
+        var urlFilter = new URLSearchParams(window.location.search).get("filter");
+        if (urlFilter) {
+                storedFilter = urlFilter.split(",");
 	         	storedFilter.map(function(t) {$("#filter").tagit("createTag", t)});
                 doFilter();
         };
