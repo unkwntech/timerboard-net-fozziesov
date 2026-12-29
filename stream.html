@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>timerboard.net stream overlay</title>
+    <link rel="icon" type="image/png" href="./favicon.png">
+    <style>
+        /* Everything is opaque and flat: shadows, gradients or fades would mix with the key colour when ?bg= is used. */
+        html, body { margin: 0; height: 100%; overflow: hidden; background-color: rgba(0, 0, 0, 0); }
+        #systems { display: flex; justify-content: center; align-items: center; height: 100%; }
+        /* always an eighth of the width, so circles keep their size as systems come and go */
+        svg { flex: none; width: 12.5vw; max-height: 100vh; }
+        circle { fill: #181818; stroke: #484848; stroke-width: 8; }
+        .score { fill: none; stroke: #ffa500; transition: stroke-dashoffset 1s; }
+        text {
+            fill: #ffffff; stroke: #000000; stroke-width: 3; stroke-linejoin: round; paint-order: stroke;
+            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-weight: bold; text-anchor: middle;
+        }
+        .percent { font-size: 24px; }
+        .name { font-size: 15px; }
+    </style>
+    <script src="./js/system2region.json.js"></script>
+    <script src="./js/esi.js"></script>
+</head>
+<body>
+<div id="systems"></div>
+
+<template id="system_template">
+    <svg viewBox="0 0 100 118">
+        <circle cx="50" cy="48" r="40"/>
+        <circle class="score" cx="50" cy="48" r="40" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 50 48)"/>
+        <text class="percent" x="50" y="56.5"></text>
+        <text class="name" x="50" y="110"></text>
+    </svg>
+</template>
+
+<script>
+    var MAX_SYSTEMS = 8;
+    var params = new URLSearchParams(window.location.search);
+
+    var bg = params.get("bg");
+    if (bg) {
+        document.body.style.background = /^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(bg) ? "#" + bg : bg;
+        document.documentElement.style.background = document.body.style.background;
+    }
+
+    // Same matching as the main page: every term must match, and each term is a regular expression
+    var terms = (params.get("filter") || "").split(",").map(function(term) {
+        term = term.trim();
+        return term == "WorldWarBeeII" ? "querious|period basis|delve|fountain|cloud ring|fade" : term.toLowerCase();
+    }).filter(Boolean);
+
+    function matches(campaign) {
+        var system = names[campaign.solar_system_id];
+        var wait = new Date(campaign.start_time) - Date.now();
+        var score = Math.round(campaign.defender_score * 100);
+        var tags = [wait < 0 ? "active" : "upcoming"];
+        if (wait > 0 && wait < 4 * 60 * 60 * 1000) tags.push("start");
+        if (score == 60) tags.push("uncontested");
+        var target = [
+            campaign.event_type.replace("_", " ").replace(" defense", ""), system, system2region[system],
+            names[campaign.defender_id], campaign.start_time, String(score).padStart(2, "0") + "%", tags.join(",")
+        ].join("\n").toLowerCase();
+        return terms.every(function(term) {return target.search(term) != -1});
+    }
+
+    var circles = {}; // solar system id -> svg element
+
+    function render(campaigns) {
+        var shown = new Map(); // one campaign per system, the earliest
+        campaigns.filter(function(c) {
+            return c.defender_score !== undefined && matches(c); // only defense events have a score
+        }).sort(function(a, b) {
+            return new Date(a.start_time) - new Date(b.start_time) || a.campaign_id - b.campaign_id;
+        }).forEach(function(c) {
+            if (shown.size < MAX_SYSTEMS && !shown.has(c.solar_system_id)) shown.set(c.solar_system_id, c);
+        });
+
+        Object.keys(circles).forEach(function(id) {
+            if (!shown.has(Number(id))) {
+                circles[id].remove();
+                delete circles[id];
+            }
+        });
+
+        var container = document.getElementById("systems");
+        // most defended on the left; ties stay in start time order
+        Array.from(shown.values()).sort(function(a, b) {
+            return b.defender_score - a.defender_score;
+        }).forEach(function(c, i) {
+            var id = c.solar_system_id;
+            if (!circles[id]) {
+                circles[id] = document.getElementById("system_template").content.firstElementChild.cloneNode(true);
+                var label = circles[id].querySelector(".name");
+                label.textContent = names[id];
+                if (names[id].length > 10) { // squeeze long names into the column
+                    label.setAttribute("textLength", 94);
+                    label.setAttribute("lengthAdjust", "spacingAndGlyphs");
+                }
+                container.appendChild(circles[id]);
+            }
+            var svg = circles[id];
+            svg.style.order = i; // moving the element itself would cut off the ring animation
+            var percent = Math.round(c.defender_score * 100);
+            svg.querySelector(".percent").textContent = percent + "%";
+            svg.querySelector(".score").setAttribute("stroke-dashoffset", 100 - percent);
+        });
+    }
+
+    async function poll() {
+        var delay = POLL_INTERVAL;
+        try {
+            var campaigns = await esi("/sovereignty/campaigns");
+            await loadNames(campaigns.flatMap(function(c) {return [c.solar_system_id, c.defender_id]}));
+            render(campaigns);
+        } catch (err) {
+            // keep the last known scores up rather than showing an error on stream
+            console.error(err);
+            delay = Math.max(delay, (err.retryAfter || 0) * 1000);
+        }
+        window.setTimeout(poll, delay);
+    }
+
+    poll();
+</script>
+</body>
+</html>

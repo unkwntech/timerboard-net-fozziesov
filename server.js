@@ -23,7 +23,7 @@ const TYPES = {
 };
 
 // Only these are served from disk, so .git and the like are never exposed.
-const ASSET = /^\/(favicon\.png|(css|js|fonts)\/[\w.-]+)$/;
+const ASSET = /^\/(favicon\.png|stream\.html|(css|js|fonts)\/[\w.-]+)$/;
 
 const server = http.createServer(async (req, res) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
